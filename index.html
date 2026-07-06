@@ -1,0 +1,2201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SketchMap — Object-Based Drawing Tool</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+<style>
+  :root {
+    --bg: #0d0e13;
+    --surface: #161821;
+    --surface-2: #1d1f2a;
+    --surface-3: #262838;
+    --border: #2a2d3a;
+    --border-light: #353846;
+    --text: #e6e8f0;
+    --text-muted: #7a7e8f;
+    --text-dim: #5a5e6f;
+    --accent: #ff5e3a;
+    --accent-2: #00d4aa;
+    --accent-3: #ffb800;
+    --canvas-bg: #fafaf5;
+    --shadow-canvas: 0 25px 60px -15px rgba(0,0,0,0.6), 0 10px 30px -10px rgba(0,0,0,0.4);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
+  body {
+    font-family: 'DM Sans', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    background-image:
+      radial-gradient(circle at 0% 0%, rgba(255, 94, 58, 0.08) 0%, transparent 35%),
+      radial-gradient(circle at 100% 100%, rgba(0, 212, 170, 0.06) 0%, transparent 35%);
+    -webkit-font-smoothing: antialiased;
+  }
+  .font-display { font-family: 'Bricolage Grotesque', serif; }
+  .font-mono { font-family: 'JetBrains Mono', monospace; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border-light); border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--text-dim); }
+
+  .tool-btn {
+    width: 44px; height: 44px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 10px;
+    color: var(--text-muted);
+    transition: all 0.15s ease;
+    cursor: pointer;
+    position: relative;
+    background: transparent;
+    border: 1px solid transparent;
+  }
+  .tool-btn:hover { color: var(--text); background: var(--surface-2); border-color: var(--border); }
+  .tool-btn.active {
+    color: var(--accent);
+    background: rgba(255, 94, 58, 0.12);
+    border-color: rgba(255, 94, 58, 0.3);
+    box-shadow: 0 0 0 3px rgba(255, 94, 58, 0.08);
+  }
+  .tool-btn .tooltip {
+    position: absolute; left: calc(100% + 12px); top: 50%;
+    transform: translateY(-50%);
+    background: var(--surface-3); color: var(--text);
+    padding: 6px 10px; border-radius: 6px; font-size: 12px;
+    white-space: nowrap; opacity: 0; pointer-events: none;
+    transition: opacity 0.15s, transform 0.15s;
+    border: 1px solid var(--border); z-index: 100;
+  }
+  .tool-btn:hover .tooltip { opacity: 1; transform: translateY(-50%) translateX(4px); }
+  .tool-btn .tooltip kbd {
+    background: var(--bg); padding: 1px 5px; border-radius: 3px;
+    font-size: 10px; margin-left: 6px;
+    font-family: 'JetBrains Mono', monospace; border: 1px solid var(--border-light);
+  }
+
+  .header-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 8px 12px; border-radius: 8px;
+    font-size: 13px; font-weight: 500;
+    color: var(--text-muted);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    cursor: pointer; transition: all 0.15s ease;
+  }
+  .header-btn:hover { color: var(--text); border-color: var(--border-light); background: var(--surface-2); }
+  .header-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .header-btn.primary { background: var(--accent); color: white; border-color: var(--accent); }
+  .header-btn.primary:hover { background: #ff7a5c; box-shadow: 0 4px 12px rgba(255, 94, 58, 0.3); }
+  .header-btn.success { background: var(--accent-2); color: var(--bg); border-color: var(--accent-2); }
+  .header-btn.success:hover { background: #1ae6bb; box-shadow: 0 4px 12px rgba(0, 212, 170, 0.3); }
+
+  .color-swatch {
+    width: 22px; height: 22px;
+    border-radius: 5px; cursor: pointer;
+    transition: all 0.15s;
+    border: 2px solid var(--border);
+  }
+  .color-swatch:hover { transform: scale(1.15); }
+  .color-swatch.active { border-color: var(--text); box-shadow: 0 0 0 2px var(--accent); }
+
+  .size-slider {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 4px; border-radius: 2px;
+    background: var(--surface-3); outline: none;
+  }
+  .size-slider::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 16px; height: 16px; border-radius: 50%;
+    background: var(--accent); cursor: pointer;
+    border: 2px solid var(--bg);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+  .size-slider::-moz-range-thumb {
+    width: 16px; height: 16px; border-radius: 50%;
+    background: var(--accent); cursor: pointer;
+    border: 2px solid var(--bg);
+  }
+
+  #canvas-wrap {
+    position: relative;
+    display: flex; align-items: center; justify-content: center;
+    overflow: auto; padding: 32px;
+  }
+  #canvas {
+    background: var(--canvas-bg);
+    box-shadow: var(--shadow-canvas), inset 0 0 0 1px rgba(0,0,0,0.04);
+    border-radius: 4px;
+    display: block;
+    flex-shrink: 0;
+  }
+  .canvas-grid-bg {
+    background-image:
+      linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+  @keyframes canvas-flash {
+    0% { box-shadow: 0 0 0 0 rgba(0, 212, 170, 0.5), var(--shadow-canvas); }
+    100% { box-shadow: 0 0 0 30px rgba(0, 212, 170, 0), var(--shadow-canvas); }
+  }
+  .canvas-flash { animation: canvas-flash 0.7s ease-out; }
+
+  .tab-btn {
+    flex: 1; padding: 10px 8px;
+    text-align: center; font-size: 11px;
+    font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    transition: all 0.15s;
+    background: transparent; border-top: none; border-left: none; border-right: none;
+  }
+  .tab-btn:hover { color: var(--text); }
+  .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  .layer-item {
+    display: flex; align-items: center; gap: 8px;
+    padding: 7px 10px; border-radius: 8px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    cursor: pointer; transition: all 0.15s;
+    font-size: 12px;
+  }
+  .layer-item:hover { border-color: var(--border-light); background: var(--surface-3); }
+  .layer-item.selected {
+    border-color: var(--accent);
+    background: rgba(255, 94, 58, 0.1);
+  }
+  .layer-color-dot {
+    width: 14px; height: 14px; border-radius: 4px;
+    flex-shrink: 0; border: 1px solid rgba(255,255,255,0.1);
+  }
+  .layer-action {
+    width: 24px; height: 24px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 5px; color: var(--text-dim);
+    cursor: pointer; transition: all 0.15s;
+  }
+  .layer-action:hover { color: var(--text); background: var(--surface-3); }
+  .layer-action.danger:hover { color: var(--accent); }
+
+  .json-display {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; line-height: 1.6;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px; padding: 12px;
+    overflow: auto; color: var(--text);
+    white-space: pre;
+  }
+  .json-key { color: #ff9a70; }
+  .json-string { color: #6bd66b; }
+  .json-number { color: #ffb800; }
+  .json-boolean { color: #00d4aa; }
+  .json-null { color: #7a7e8f; }
+
+  .modal-overlay {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.7);
+    backdrop-filter: blur(8px);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 1000; opacity: 0; pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .modal-overlay.open { opacity: 1; pointer-events: auto; }
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    width: 90%; max-width: 680px; max-height: 85vh;
+    overflow: hidden; display: flex; flex-direction: column;
+    transform: scale(0.95) translateY(10px);
+    transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+    box-shadow: 0 30px 80px rgba(0,0,0,0.5);
+  }
+  .modal-overlay.open .modal { transform: scale(1) translateY(0); }
+
+  .sample-card {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px;
+    cursor: pointer; transition: all 0.2s;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .sample-card:hover {
+    border-color: var(--accent);
+    background: var(--surface-3);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(0,0,0,0.3);
+  }
+  .sample-thumb {
+    width: 48px; height: 48px;
+    border-radius: 8px;
+    flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  .toast {
+    position: fixed; bottom: 24px; left: 50%;
+    transform: translateX(-50%) translateY(120px);
+    background: var(--surface-3);
+    border: 1px solid var(--border-light);
+    color: var(--text);
+    padding: 12px 20px; border-radius: 10px;
+    font-size: 13px; font-weight: 500;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+    z-index: 2000;
+    transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+    display: flex; align-items: center; gap: 10px;
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+  .toast.success { border-color: var(--accent-2); }
+  .toast.success svg { color: var(--accent-2); }
+  .toast.error { border-color: var(--accent); }
+  .toast.error svg { color: var(--accent); }
+
+  @keyframes pulse-glow {
+    0%, 100% { box-shadow: 0 0 20px rgba(255, 94, 58, 0.4); }
+    50% { box-shadow: 0 0 30px rgba(255, 94, 58, 0.7); }
+  }
+  .logo-dot { animation: pulse-glow 2.5s ease-in-out infinite; }
+
+  .prop-row {
+    display: flex; align-items: center; gap: 8px;
+    margin-bottom: 8px;
+  }
+  .prop-label {
+    font-size: 10px; text-transform: uppercase;
+    letter-spacing: 0.06em; font-weight: 600;
+    color: var(--text-muted);
+    min-width: 60px;
+  }
+  .prop-value {
+    font-size: 11px; font-family: 'JetBrains Mono', monospace;
+    color: var(--text);
+    min-width: 36px; text-align: right;
+  }
+  input[type="color"].prop-color {
+    width: 32px; height: 28px;
+    border: 1px solid var(--border);
+    border-radius: 6px; cursor: pointer;
+    background: transparent; padding: 2px;
+  }
+  .prop-text {
+    width: 100%; padding: 6px 10px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text); font-size: 12px;
+  }
+  .prop-text:focus { border-color: var(--accent); }
+
+  .no-select { user-select: none; -webkit-user-select: none; }
+  textarea, input { outline: none; }
+  textarea:focus, input:focus { border-color: var(--accent) !important; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  .fade-in { animation: fadeIn 0.4s ease-out; }
+
+  .drop-zone.drag-over {
+    border-color: var(--accent-2) !important;
+    background: rgba(0, 212, 170, 0.08) !important;
+  }
+</style>
+</head>
+<body class="no-select">
+
+<!-- Header -->
+<header class="h-14 flex items-center justify-between px-4 border-b relative z-50" style="border-color: var(--border); background: rgba(22, 24, 33, 0.85); backdrop-filter: blur(12px);">
+  <div class="flex items-center gap-3">
+    <div class="logo-dot w-9 h-9 rounded-lg flex items-center justify-center" style="background: linear-gradient(135deg, var(--accent), #ff8c5c);">
+      <i data-lucide="pen-tool" class="w-4 h-4 text-white"></i>
+    </div>
+    <div>
+      <div class="font-display font-bold text-base leading-none">SketchMap</div>
+      <div class="text-[10px] uppercase tracking-wider mt-0.5" style="color: var(--text-dim)">Object-based drawing canvas</div>
+    </div>
+  </div>
+  <div class="flex items-center gap-1.5">
+    <button class="header-btn" onclick="undo()" id="undo-btn" title="Undo (Ctrl+Z)">
+      <i data-lucide="undo-2" class="w-3.5 h-3.5"></i>
+      <span class="hidden md:inline">Undo</span>
+    </button>
+    <button class="header-btn" onclick="redo()" id="redo-btn" title="Redo (Ctrl+Y)">
+      <i data-lucide="redo-2" class="w-3.5 h-3.5"></i>
+      <span class="hidden md:inline">Redo</span>
+    </button>
+    <div class="w-px h-6 mx-1" style="background: var(--border)"></div>
+    <button class="header-btn" onclick="openImportModal()" title="Import JSON (Ctrl+O)">
+      <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+      <span class="hidden md:inline">Import</span>
+    </button>
+    <button class="header-btn success" onclick="openExportModal()" title="Export JSON (Ctrl+S)">
+      <i data-lucide="download" class="w-3.5 h-3.5"></i>
+      <span class="hidden md:inline">Export</span>
+    </button>
+    <button class="header-btn primary" onclick="exportPNG()" title="Export as PNG">
+      <i data-lucide="image" class="w-3.5 h-3.5"></i>
+      <span class="hidden md:inline">PNG</span>
+    </button>
+  </div>
+</header>
+
+<!-- Main layout -->
+<div class="flex" style="height: calc(100vh - 56px);">
+
+  <!-- Left toolbar -->
+  <aside class="w-16 flex flex-col items-center py-3 gap-1 border-r" style="border-color: var(--border); background: var(--surface);">
+    <button class="tool-btn active" data-tool="select">
+      <i data-lucide="mouse-pointer-2" class="w-5 h-5"></i>
+      <span class="tooltip">Select / Move <kbd>V</kbd></span>
+    </button>
+    <div class="w-8 h-px my-1" style="background: var(--border)"></div>
+    <button class="tool-btn" data-tool="brush">
+      <i data-lucide="brush" class="w-5 h-5"></i>
+      <span class="tooltip">Brush <kbd>B</kbd></span>
+    </button>
+    <button class="tool-btn" data-tool="line">
+      <i data-lucide="minus" class="w-5 h-5"></i>
+      <span class="tooltip">Line <kbd>L</kbd></span>
+    </button>
+    <button class="tool-btn" data-tool="rect">
+      <i data-lucide="square" class="w-5 h-5"></i>
+      <span class="tooltip">Rectangle <kbd>R</kbd></span>
+    </button>
+    <button class="tool-btn" data-tool="circle">
+      <i data-lucide="circle" class="w-5 h-5"></i>
+      <span class="tooltip">Circle <kbd>C</kbd></span>
+    </button>
+    <button class="tool-btn" data-tool="ellipse">
+      <i data-lucide="oval" class="w-5 h-5"></i>
+      <span class="tooltip">Ellipse <kbd>O</kbd></span>
+    </button>
+    <button class="tool-btn" data-tool="triangle">
+      <i data-lucide="triangle" class="w-5 h-5"></i>
+      <span class="tooltip">Triangle <kbd>G</kbd></span>
+    </button>
+    <button class="tool-btn" data-tool="text">
+      <i data-lucide="type" class="w-5 h-5"></i>
+      <span class="tooltip">Text <kbd>T</kbd></span>
+    </button>
+    <button class="tool-btn" data-tool="eraser">
+      <i data-lucide="eraser" class="w-5 h-5"></i>
+      <span class="tooltip">Eraser <kbd>E</kbd></span>
+    </button>
+    <div class="flex-1"></div>
+    <button class="tool-btn" onclick="clearCanvas()" title="Clear canvas">
+      <i data-lucide="trash-2" class="w-5 h-5"></i>
+      <span class="tooltip">Clear All</span>
+    </button>
+  </aside>
+
+  <!-- Center -->
+  <main class="flex-1 flex flex-col canvas-grid-bg" style="background-color: var(--bg);">
+    <!-- Sub-toolbar -->
+    <div class="h-12 flex items-center gap-3 px-4 border-b flex-wrap" style="border-color: var(--border); background: var(--surface);">
+      <div class="flex items-center gap-2">
+        <span class="text-[10px] uppercase tracking-wider font-semibold" style="color: var(--text-muted)">Color</span>
+        <div class="flex gap-1" id="color-palette"></div>
+        <input type="color" id="color-picker" value="#1a1a2e" class="w-7 h-7 rounded cursor-pointer border-0" style="padding: 0; background: transparent;">
+      </div>
+      <div class="w-px h-6" style="background: var(--border)"></div>
+      <div class="flex items-center gap-2 min-w-[180px]">
+        <span class="text-[10px] uppercase tracking-wider font-semibold" style="color: var(--text-muted)">Stroke</span>
+        <input type="range" id="size-slider" min="0" max="50" value="3" class="size-slider flex-1">
+        <span id="size-value" class="text-xs font-mono w-7 text-right" style="color: var(--text)">3</span>
+      </div>
+      <div class="flex items-center gap-2 min-w-[140px]">
+        <span class="text-[10px] uppercase tracking-wider font-semibold" style="color: var(--text-muted)">Opacity</span>
+        <input type="range" id="opacity-slider" min="0" max="100" value="100" class="size-slider flex-1">
+        <span id="opacity-value" class="text-xs font-mono w-8 text-right" style="color: var(--text)">100</span>
+      </div>
+      <div id="text-input-group" class="hidden flex items-center gap-2">
+        <div class="w-px h-6" style="background: var(--border)"></div>
+        <input type="text" id="text-input" placeholder="Type text..." value="Text" class="px-2 py-1 text-xs rounded" style="background: var(--surface-2); border: 1px solid var(--border); color: var(--text); width: 140px;">
+        <input type="number" id="font-size-input" value="28" min="8" max="120" class="px-2 py-1 text-xs rounded w-14" style="background: var(--surface-2); border: 1px solid var(--border); color: var(--text);">
+        <span class="text-[10px]" style="color: var(--text-muted)">px</span>
+      </div>
+      <div class="flex-1"></div>
+      <div class="text-xs font-mono" style="color: var(--text-dim)" id="status-info">
+        <span id="object-count">0</span> objects · <span id="canvas-info">1000 × 700</span>
+      </div>
+    </div>
+
+    <!-- Canvas -->
+    <div id="canvas-wrap" class="flex-1">
+      <canvas id="canvas"></canvas>
+    </div>
+  </main>
+
+  <!-- Right panel -->
+  <aside class="w-80 flex flex-col border-l" style="border-color: var(--border); background: var(--surface);">
+    <!-- Drawing name -->
+    <div class="px-4 py-3 border-b" style="border-color: var(--border);">
+      <label class="text-[10px] uppercase tracking-wider font-semibold block mb-1" style="color: var(--text-muted)">Drawing Name</label>
+      <input type="text" id="drawing-name" value="Untitled Drawing" class="w-full bg-transparent text-sm font-medium" style="color: var(--text);">
+    </div>
+
+    <!-- Properties -->
+    <div class="px-4 py-3 border-b" style="border-color: var(--border);">
+      <div class="flex items-center justify-between mb-2">
+        <div class="text-[10px] uppercase tracking-wider font-semibold" style="color: var(--text-muted)">Properties</div>
+        <div id="prop-target" class="text-[10px] font-mono" style="color: var(--text-dim)">Default</div>
+      </div>
+      <div id="prop-stroke-color-row" class="prop-row">
+        <span class="prop-label">Stroke</span>
+        <input type="color" id="prop-stroke-color" value="#1a1a2e" class="prop-color">
+        <input type="text" id="prop-stroke-hex" value="#1a1a2e" class="prop-text flex-1 font-mono" style="font-size: 11px;">
+      </div>
+      <div id="prop-fill-color-row" class="prop-row">
+        <span class="prop-label">Fill</span>
+        <input type="color" id="prop-fill-color" value="#ff5e3a" class="prop-color">
+        <input type="text" id="prop-fill-hex" value="#ff5e3a" class="prop-text flex-1 font-mono" style="font-size: 11px;">
+      </div>
+      <div id="prop-stroke-width-row" class="prop-row">
+        <span class="prop-label">Width</span>
+        <input type="range" id="prop-stroke-width" min="0" max="50" value="3" class="size-slider flex-1">
+        <span id="prop-stroke-width-val" class="prop-value">3</span>
+      </div>
+      <div id="prop-opacity-row" class="prop-row">
+        <span class="prop-label">Opacity</span>
+        <input type="range" id="prop-opacity" min="0" max="100" value="100" class="size-slider flex-1">
+        <span id="prop-opacity-val" class="prop-value">100</span>
+      </div>
+      <div id="prop-text-row" class="hidden">
+        <div class="prop-row">
+          <span class="prop-label">Font</span>
+          <input type="range" id="prop-font-size" min="8" max="120" value="28" class="size-slider flex-1">
+          <span id="prop-font-size-val" class="prop-value">28</span>
+        </div>
+        <input type="text" id="prop-text-content" placeholder="Text content..." class="prop-text mt-1">
+      </div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="flex border-b" style="border-color: var(--border);">
+      <button class="tab-btn active" data-tab="layers">Layers</button>
+      <button class="tab-btn" data-tab="json">JSON</button>
+      <button class="tab-btn" data-tab="samples">Samples</button>
+    </div>
+    <div class="flex-1 overflow-hidden flex flex-col">
+      <div id="tab-layers" class="tab-panel flex-1 overflow-auto p-3 fade-in">
+        <div id="layer-list" class="space-y-1.5"></div>
+        <div id="empty-state" class="text-center py-12">
+          <i data-lucide="layers" class="w-10 h-10 mx-auto mb-3 opacity-30"></i>
+          <div class="text-sm" style="color: var(--text-dim)">No objects yet</div>
+          <div class="text-xs mt-1" style="color: var(--text-dim)">Start drawing on the canvas</div>
+        </div>
+      </div>
+      <div id="tab-json" class="tab-panel flex-1 overflow-auto p-3 hidden flex-col">
+        <div class="flex items-center justify-between mb-2">
+          <div class="text-[10px] uppercase tracking-wider font-semibold" style="color: var(--text-muted)">Live JSON Output</div>
+          <div class="flex gap-1">
+            <button class="header-btn" style="padding: 4px 8px; font-size: 11px;" onclick="copyJSON()">
+              <i data-lucide="copy" class="w-3 h-3"></i> Copy
+            </button>
+            <button class="header-btn" style="padding: 4px 8px; font-size: 11px;" onclick="downloadJSON()">
+              <i data-lucide="download" class="w-3 h-3"></i> .json
+            </button>
+          </div>
+        </div>
+        <pre id="json-display" class="json-display flex-1"></pre>
+        <div class="text-[10px] mt-2 leading-relaxed" style="color: var(--text-dim)">
+          This JSON format is what AI generates to create drawings. Each object is an independent entity with <code style="color: var(--accent);">type</code>, position, and style properties.
+        </div>
+      </div>
+      <div id="tab-samples" class="tab-panel flex-1 overflow-auto p-3 hidden">
+        <div class="text-[10px] uppercase tracking-wider font-semibold mb-3" style="color: var(--text-muted)">Example Drawings</div>
+        <div class="space-y-2" id="samples-list"></div>
+        <div class="mt-5 p-3 rounded-lg" style="background: var(--surface-2); border: 1px solid var(--border);">
+          <div class="flex items-center gap-2 mb-2">
+            <i data-lucide="code-2" class="w-4 h-4" style="color: var(--accent-3)"></i>
+            <div class="text-xs font-semibold uppercase tracking-wide">JSON Schema</div>
+          </div>
+          <pre class="text-[10px] font-mono leading-relaxed overflow-auto p-2 rounded" style="color: var(--text-muted); background: var(--bg); max-height: 280px;">{
+  "version": "1.0",
+  "canvas": { "width": 800, "height": 800 },
+  "background": "#ffffff",
+  "objects": [
+    {
+      "id": 1,
+      "type": "rect",
+      "x": 100, "y": 100,
+      "width": 200, "height": 150,
+      "strokeColor": "#000000",
+      "fillColor": "#7EC8E3",
+      "strokeWidth": 0,
+      "opacity": 100
+    },
+    {
+      "id": 2,
+      "type": "circle",
+      "x": 400, "y": 300,
+      "radius": 80,
+      "strokeColor": "#000",
+      "fillColor": "#ff5e3a",
+      "strokeWidth": 2,
+      "opacity": 100
+    },
+    {
+      "id": 3,
+      "type": "line",
+      "x1": 0, "y1": 0,
+      "x2": 100, "y2": 100,
+      "strokeColor": "#000",
+      "strokeWidth": 4,
+      "opacity": 100
+    },
+    {
+      "id": 4,
+      "type": "text",
+      "x": 50, "y": 50,
+      "text": "Hello",
+      "fontSize": 28,
+      "strokeColor": "#2A1A0A",
+      "opacity": 100
+    }
+  ],
+  "metadata": {
+    "created": "2025-01-01T00:00:00Z",
+    "tool": "SketchMap",
+    "title": "My Drawing"
+  }
+}</pre>
+          <div class="text-[10px] mt-2 leading-relaxed" style="color: var(--text-dim)">
+            <strong style="color: var(--text-muted)">Types:</strong> rect, circle, ellipse, line, triangle, path, text, eraser<br>
+            <strong style="color: var(--text-muted)">Note:</strong> Each object has its own position & style. AI can generate this format to create drawings.
+          </div>
+        </div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<!-- Import Modal -->
+<div id="import-modal" class="modal-overlay">
+  <div class="modal">
+    <div class="flex items-center justify-between px-5 py-4 border-b" style="border-color: var(--border);">
+      <div>
+        <h2 class="font-display text-lg font-bold">Import Drawing JSON</h2>
+        <p class="text-xs mt-0.5" style="color: var(--text-muted)">Paste JSON, drop a file, or browse</p>
+      </div>
+      <button onclick="closeModal('import-modal')" class="tool-btn"><i data-lucide="x" class="w-5 h-5"></i></button>
+    </div>
+    <div class="p-5 flex-1 overflow-auto flex flex-col gap-3">
+      <div id="drop-zone" class="border-2 border-dashed rounded-lg p-5 text-center transition-colors" style="border-color: var(--border-light); background: var(--surface-2);">
+        <i data-lucide="file-up" class="w-7 h-7 mx-auto mb-2" style="color: var(--text-muted)"></i>
+        <div class="text-sm" style="color: var(--text-muted)">Drop <span class="font-mono">.json</span> file here or</div>
+        <label class="inline-block mt-2 cursor-pointer">
+          <span class="header-btn inline-flex"><i data-lucide="folder-open" class="w-3.5 h-3.5"></i> Browse files</span>
+          <input type="file" accept=".json,application/json" class="hidden" id="file-input">
+        </label>
+      </div>
+      <div class="text-[10px] text-center uppercase tracking-wider" style="color: var(--text-dim)">— or paste JSON below —</div>
+      <textarea id="import-textarea" class="flex-1 min-h-[220px] font-mono text-xs p-3 rounded-lg resize-none" style="background: var(--bg); border: 1px solid var(--border); color: var(--text);" placeholder='{"version":"1.0","canvas":{"width":800,"height":800},"objects":[...]}'></textarea>
+      <div id="import-error" class="text-xs hidden p-2 rounded" style="color: var(--accent); background: rgba(255,94,58,0.1);"></div>
+    </div>
+    <div class="flex justify-end gap-2 px-5 py-4 border-t" style="border-color: var(--border);">
+      <button class="header-btn" onclick="closeModal('import-modal')">Cancel</button>
+      <button class="header-btn success" onclick="loadImportedJSON()">
+        <i data-lucide="check" class="w-3.5 h-3.5"></i> Load Drawing
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Export Modal -->
+<div id="export-modal" class="modal-overlay">
+  <div class="modal">
+    <div class="flex items-center justify-between px-5 py-4 border-b" style="border-color: var(--border);">
+      <div>
+        <h2 class="font-display text-lg font-bold">Export Drawing</h2>
+        <p class="text-xs mt-0.5" style="color: var(--text-muted)">Save as JSON for AI sharing, or PNG for images</p>
+      </div>
+      <button onclick="closeModal('export-modal')" class="tool-btn"><i data-lucide="x" class="w-5 h-5"></i></button>
+    </div>
+    <div class="p-5 flex flex-col gap-3">
+      <div class="grid grid-cols-3 gap-3">
+        <div class="p-3 rounded-lg" style="background: var(--surface-2); border: 1px solid var(--border);">
+          <div class="text-[10px] uppercase tracking-wider" style="color: var(--text-muted)">Objects</div>
+          <div class="font-display text-2xl font-bold mt-0.5" id="export-object-count">0</div>
+        </div>
+        <div class="p-3 rounded-lg" style="background: var(--surface-2); border: 1px solid var(--border);">
+          <div class="text-[10px] uppercase tracking-wider" style="color: var(--text-muted)">Canvas</div>
+          <div class="font-display text-2xl font-bold mt-0.5" id="export-canvas-size">1000×700</div>
+        </div>
+        <div class="p-3 rounded-lg" style="background: var(--surface-2); border: 1px solid var(--border);">
+          <div class="text-[10px] uppercase tracking-wider" style="color: var(--text-muted)">Format</div>
+          <div class="font-display text-2xl font-bold mt-0.5">v1.0</div>
+        </div>
+      </div>
+      <div class="rounded-lg overflow-hidden" style="border: 1px solid var(--border);">
+        <div class="flex items-center justify-between px-3 py-2" style="background: var(--surface-2); border-bottom: 1px solid var(--border);">
+          <span class="text-xs font-mono" style="color: var(--text-muted)">drawing.json preview</span>
+          <button class="header-btn" style="padding: 3px 8px; font-size: 11px;" onclick="copyJSON()">
+            <i data-lucide="copy" class="w-3 h-3"></i> Copy
+          </button>
+        </div>
+        <pre id="export-json-preview" class="json-display" style="border: none; border-radius: 0; max-height: 240px;"></pre>
+      </div>
+      <div>
+        <label class="text-[10px] uppercase tracking-wider font-semibold block mb-1.5" style="color: var(--text-muted)">Filename</label>
+        <div class="flex">
+          <input type="text" id="filename-input" value="my-drawing" class="flex-1 px-3 py-2 text-sm rounded-l-lg" style="background: var(--surface-2); border: 1px solid var(--border); color: var(--text);">
+          <span class="px-3 py-2 text-sm rounded-r-lg" style="background: var(--surface-3); border: 1px solid var(--border); border-left: none; color: var(--text-muted);">.json</span>
+        </div>
+      </div>
+    </div>
+    <div class="flex justify-end gap-2 px-5 py-4 border-t" style="border-color: var(--border);">
+      <button class="header-btn" onclick="closeModal('export-modal')">Cancel</button>
+      <button class="header-btn" onclick="exportPNG()">
+        <i data-lucide="image" class="w-3.5 h-3.5"></i> PNG
+      </button>
+      <button class="header-btn success" onclick="downloadJSON()">
+        <i data-lucide="download" class="w-3.5 h-3.5"></i> Download JSON
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toast" class="toast">
+  <i data-lucide="check-circle" class="w-4 h-4"></i>
+  <span id="toast-message">Done</span>
+</div>
+
+<script>
+// =========================================
+// State
+// =========================================
+const state = {
+  objects: [],
+  history: [],
+  historyStep: -1,
+  currentTool: 'select',
+  selectedId: null,
+  isDrawing: false,
+  isDragging: false,
+  startX: 0, startY: 0,
+  dragOffsetX: 0, dragOffsetY: 0,
+  currentPath: [],
+  canvasWidth: 1000,
+  canvasHeight: 700,
+  background: '#fafaf5',
+  nextId: 1,
+  drawingName: 'Untitled Drawing',
+  properties: {
+    strokeColor: '#1a1a2e',
+    fillColor: '#ff5e3a',
+    strokeWidth: 3,
+    opacity: 100,
+    fontSize: 28,
+    text: 'Text'
+  }
+};
+
+const palette = ['#1a1a2e', '#ff5e3a', '#ffb800', '#00d4aa', '#4a90d9', '#a855f7', '#ec4899', '#ffffff'];
+const validTypes = ['rect', 'circle', 'ellipse', 'line', 'triangle', 'path', 'text', 'eraser'];
+
+// =========================================
+// Canvas setup
+// =========================================
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+function setupCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = state.canvasWidth * dpr;
+  canvas.height = state.canvasHeight * dpr;
+  canvas.style.width = state.canvasWidth + 'px';
+  canvas.style.height = state.canvasHeight + 'px';
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.scale(dpr, dpr);
+  document.getElementById('canvas-info').textContent = `${state.canvasWidth} × ${state.canvasHeight}`;
+  render();
+}
+
+// =========================================
+// Rendering
+// =========================================
+function render() {
+  ctx.fillStyle = state.background;
+  ctx.fillRect(0, 0, state.canvasWidth, state.canvasHeight);
+  state.objects.forEach(obj => drawObject(obj));
+  // Draw current path preview
+  if (state.isDrawing && state.currentPath.length > 0 && ['brush', 'eraser'].includes(state.currentTool)) {
+    const previewObj = {
+      type: state.currentTool === 'eraser' ? 'eraser' : 'path',
+      path: state.currentPath,
+      strokeColor: state.properties.strokeColor,
+      strokeWidth: state.properties.strokeWidth,
+      opacity: state.currentTool === 'eraser' ? 100 : state.properties.opacity
+    };
+    drawObject(previewObj);
+  }
+  // Draw selection
+  if (state.selectedId !== null) {
+    const obj = state.objects.find(o => o.id === state.selectedId);
+    if (obj) drawSelection(obj);
+  }
+  document.getElementById('object-count').textContent = state.objects.length;
+}
+
+function drawObject(obj) {
+  ctx.save();
+  ctx.globalAlpha = (obj.opacity ?? 100) / 100;
+  const sw = Math.max(0, obj.strokeWidth || 0);
+
+  switch (obj.type) {
+    case 'rect': {
+      if (obj.fillColor && sw === 0) {
+        ctx.fillStyle = obj.fillColor;
+        ctx.fillRect(obj.x, obj.y, obj.width, obj.height);
+      } else {
+        if (obj.fillColor) { ctx.fillStyle = obj.fillColor; ctx.fillRect(obj.x, obj.y, obj.width, obj.height); }
+        if (sw > 0) { ctx.strokeStyle = obj.strokeColor; ctx.lineWidth = sw; ctx.strokeRect(obj.x, obj.y, obj.width, obj.height); }
+      }
+      break;
+    }
+    case 'circle': {
+      const r = Math.max(0.5, obj.radius);
+      ctx.beginPath();
+      ctx.arc(obj.x, obj.y, r, 0, Math.PI * 2);
+      if (obj.fillColor) { ctx.fillStyle = obj.fillColor; ctx.fill(); }
+      if (sw > 0) { ctx.strokeStyle = obj.strokeColor; ctx.lineWidth = sw; ctx.stroke(); }
+      break;
+    }
+    case 'ellipse': {
+      const rx = Math.max(0.5, obj.width / 2);
+      const ry = Math.max(0.5, obj.height / 2);
+      ctx.beginPath();
+      ctx.ellipse(obj.x + obj.width / 2, obj.y + obj.height / 2, rx, ry, 0, 0, Math.PI * 2);
+      if (obj.fillColor) { ctx.fillStyle = obj.fillColor; ctx.fill(); }
+      if (sw > 0) { ctx.strokeStyle = obj.strokeColor; ctx.lineWidth = sw; ctx.stroke(); }
+      break;
+    }
+    case 'line': {
+      ctx.beginPath();
+      ctx.moveTo(obj.x1, obj.y1);
+      ctx.lineTo(obj.x2, obj.y2);
+      ctx.strokeStyle = obj.strokeColor;
+      ctx.lineWidth = Math.max(0.5, sw);
+      ctx.lineCap = 'round';
+      ctx.stroke();
+      break;
+    }
+    case 'triangle': {
+      const pts = obj.points;
+      if (pts && pts.length >= 3) {
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        ctx.lineTo(pts[1][0], pts[1][1]);
+        ctx.lineTo(pts[2][0], pts[2][1]);
+        ctx.closePath();
+        if (obj.fillColor) { ctx.fillStyle = obj.fillColor; ctx.fill(); }
+        if (sw > 0) { ctx.strokeStyle = obj.strokeColor; ctx.lineWidth = sw; ctx.stroke(); }
+      }
+      break;
+    }
+    case 'path': {
+      if (!obj.path || obj.path.length === 0) break;
+      if (obj.path.length === 1) {
+        ctx.beginPath();
+        ctx.arc(obj.path[0].x, obj.path[0].y, Math.max(0.5, sw / 2), 0, Math.PI * 2);
+        ctx.fillStyle = obj.strokeColor;
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(obj.path[0].x, obj.path[0].y);
+        for (let i = 1; i < obj.path.length - 1; i++) {
+          const mid = { x: (obj.path[i].x + obj.path[i + 1].x) / 2, y: (obj.path[i].y + obj.path[i + 1].y) / 2 };
+          ctx.quadraticCurveTo(obj.path[i].x, obj.path[i].y, mid.x, mid.y);
+        }
+        const last = obj.path[obj.path.length - 1];
+        ctx.lineTo(last.x, last.y);
+        ctx.strokeStyle = obj.strokeColor;
+        ctx.lineWidth = Math.max(0.5, sw);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+      }
+      break;
+    }
+    case 'text': {
+      ctx.font = `${obj.fontSize || 16}px 'DM Sans', Arial, sans-serif`;
+      ctx.fillStyle = obj.strokeColor;
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillText(obj.text || '', obj.x, obj.y);
+      break;
+    }
+    case 'eraser': {
+      if (!obj.path || obj.path.length === 0) break;
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.beginPath();
+      ctx.moveTo(obj.path[0].x, obj.path[0].y);
+      for (let i = 1; i < obj.path.length; i++) {
+        ctx.lineTo(obj.path[i].x, obj.path[i].y);
+      }
+      ctx.strokeStyle = '#000';
+      ctx.lineWidth = Math.max(1, sw);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+      break;
+    }
+  }
+  ctx.restore();
+}
+
+function drawSelection(obj) {
+  const b = getBounds(obj);
+  const pad = 6;
+  ctx.save();
+  ctx.strokeStyle = '#ff5e3a';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([6, 4]);
+  ctx.strokeRect(b.x - pad, b.y - pad, b.width + pad * 2, b.height + pad * 2);
+  ctx.setLineDash([]);
+  // Handles
+  const handles = [
+    [b.x - pad, b.y - pad],
+    [b.x + b.width + pad, b.y - pad],
+    [b.x - pad, b.y + b.height + pad],
+    [b.x + b.width + pad, b.y + b.height + pad]
+  ];
+  ctx.fillStyle = '#ff5e3a';
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 1.5;
+  handles.forEach(([x, y]) => {
+    ctx.beginPath();
+    ctx.rect(x - 4, y - 4, 8, 8);
+    ctx.fill();
+    ctx.stroke();
+  });
+  ctx.restore();
+}
+
+// =========================================
+// Bounds & Hit Testing
+// =========================================
+function getBounds(obj) {
+  switch (obj.type) {
+    case 'rect':
+    case 'ellipse':
+      return { x: obj.x, y: obj.y, width: obj.width, height: obj.height };
+    case 'circle':
+      return { x: obj.x - obj.radius, y: obj.y - obj.radius, width: obj.radius * 2, height: obj.radius * 2 };
+    case 'line':
+      return { x: Math.min(obj.x1, obj.x2), y: Math.min(obj.y1, obj.y2), width: Math.abs(obj.x2 - obj.x1), height: Math.abs(obj.y2 - obj.y1) };
+    case 'triangle': {
+      const xs = obj.points.map(p => p[0]);
+      const ys = obj.points.map(p => p[1]);
+      return { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
+    }
+    case 'path': {
+      if (!obj.path || obj.path.length === 0) return { x: 0, y: 0, width: 0, height: 0 };
+      const xs = obj.path.map(p => p.x);
+      const ys = obj.path.map(p => p.y);
+      return { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
+    }
+    case 'text': {
+      ctx.font = `${obj.fontSize || 16}px 'DM Sans', Arial, sans-serif`;
+      const m = ctx.measureText(obj.text || '');
+      return { x: obj.x, y: obj.y - (obj.fontSize || 16), width: m.width, height: (obj.fontSize || 16) };
+    }
+    case 'eraser': {
+      if (!obj.path || obj.path.length === 0) return { x: 0, y: 0, width: 0, height: 0 };
+      const xs = obj.path.map(p => p.x);
+      const ys = obj.path.map(p => p.y);
+      return { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
+    }
+    default: return { x: 0, y: 0, width: 0, height: 0 };
+  }
+}
+
+function hitTest(x, y, obj) {
+  const tol = 8;
+  const sw = obj.strokeWidth || 0;
+  switch (obj.type) {
+    case 'rect':
+      return x >= obj.x - tol && x <= obj.x + obj.width + tol && y >= obj.y - tol && y <= obj.y + obj.height + tol;
+    case 'ellipse':
+      return x >= obj.x - tol && x <= obj.x + obj.width + tol && y >= obj.y - tol && y <= obj.y + obj.height + tol;
+    case 'circle': {
+      const d = Math.hypot(x - obj.x, y - obj.y);
+      return d <= obj.radius + tol;
+    }
+    case 'line':
+      return distToSegment(x, y, obj.x1, obj.y1, obj.x2, obj.y2) <= tol + sw / 2;
+    case 'triangle': {
+      const [p1, p2, p3] = obj.points;
+      return pointInTriangle(x, y, p1[0], p1[1], p2[0], p2[1], p3[0], p3[1]);
+    }
+    case 'path':
+      return obj.path.some(p => Math.hypot(p.x - x, p.y - y) <= tol + sw / 2);
+    case 'text': {
+      ctx.font = `${obj.fontSize || 16}px 'DM Sans', Arial, sans-serif`;
+      const m = ctx.measureText(obj.text || '');
+      return x >= obj.x - tol && x <= obj.x + m.width + tol && y >= obj.y - (obj.fontSize || 16) - tol && y <= obj.y + tol;
+    }
+    case 'eraser':
+      return obj.path.some(p => Math.hypot(p.x - x, p.y - y) <= tol + sw / 2);
+    default: return false;
+  }
+}
+
+function distToSegment(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1, dy = y2 - y1;
+  const len2 = dx * dx + dy * dy;
+  if (len2 === 0) return Math.hypot(px - x1, py - y1);
+  let t = ((px - x1) * dx + (py - y1) * dy) / len2;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+
+function pointInTriangle(px, py, ax, ay, bx, by, cx, cy) {
+  const d1 = (px - bx) * (ay - by) - (ax - bx) * (py - by);
+  const d2 = (px - cx) * (by - cy) - (bx - cx) * (py - cy);
+  const d3 = (px - ax) * (cy - ay) - (cx - ax) * (py - ay);
+  const hasNeg = (d1 < 0) || (d2 < 0) || (d3 < 0);
+  const hasPos = (d1 > 0) || (d2 > 0) || (d3 > 0);
+  return !(hasNeg && hasPos);
+}
+
+// =========================================
+// Move object
+// =========================================
+function moveObject(obj, dx, dy) {
+  switch (obj.type) {
+    case 'rect':
+    case 'ellipse':
+    case 'text':
+    case 'circle':
+      obj.x += dx; obj.y += dy; break;
+    case 'line':
+      obj.x1 += dx; obj.y1 += dy; obj.x2 += dx; obj.y2 += dy; break;
+    case 'triangle':
+      obj.points = obj.points.map(p => [p[0] + dx, p[1] + dy]); break;
+    case 'path':
+    case 'eraser':
+      obj.path = obj.path.map(p => ({ x: p.x + dx, y: p.y + dy })); break;
+  }
+}
+
+// =========================================
+// Canvas events
+// =========================================
+function getCanvasPos(e) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: (e.clientX - rect.left) * (state.canvasWidth / rect.width),
+    y: (e.clientY - rect.top) * (state.canvasHeight / rect.height)
+  };
+}
+
+function onMouseDown(e) {
+  const pos = getCanvasPos(e);
+  state.startX = pos.x;
+  state.startY = pos.y;
+
+  if (state.currentTool === 'select') {
+    // Hit test from top to bottom
+    let hit = null;
+    for (let i = state.objects.length - 1; i >= 0; i--) {
+      if (hitTest(pos.x, pos.y, state.objects[i])) {
+        hit = state.objects[i];
+        break;
+      }
+    }
+    if (hit) {
+      state.selectedId = hit.id;
+      state.isDragging = true;
+      state.dragOffsetX = pos.x;
+      state.dragOffsetY = pos.y;
+      updatePropertiesUI();
+      updateLayerList();
+    } else {
+      state.selectedId = null;
+      updatePropertiesUI();
+      updateLayerList();
+    }
+    render();
+    return;
+  }
+
+  state.isDrawing = true;
+  state.selectedId = null;
+
+  if (state.currentTool === 'brush' || state.currentTool === 'eraser') {
+    state.currentPath = [{ x: pos.x, y: pos.y }];
+  }
+}
+
+function onMouseMove(e) {
+  const pos = getCanvasPos(e);
+
+  if (state.isDragging && state.selectedId !== null) {
+    const obj = state.objects.find(o => o.id === state.selectedId);
+    if (obj) {
+      const dx = pos.x - state.dragOffsetX;
+      const dy = pos.y - state.dragOffsetY;
+      moveObject(obj, dx, dy);
+      state.dragOffsetX = pos.x;
+      state.dragOffsetY = pos.y;
+      render();
+      updateJSONPreview();
+    }
+    return;
+  }
+
+  if (!state.isDrawing) return;
+
+  if (state.currentTool === 'brush' || state.currentTool === 'eraser') {
+    state.currentPath.push({ x: pos.x, y: pos.y });
+    render();
+  } else {
+    render();
+    drawPreview(pos);
+  }
+}
+
+function drawPreview(pos) {
+  const p = state.properties;
+  const tool = state.currentTool;
+  const previewObj = { opacity: p.opacity, strokeColor: p.strokeColor, fillColor: p.fillColor, strokeWidth: p.strokeWidth };
+
+  if (tool === 'line') {
+    previewObj.type = 'line';
+    previewObj.x1 = state.startX; previewObj.y1 = state.startY;
+    previewObj.x2 = pos.x; previewObj.y2 = pos.y;
+    drawObject(previewObj);
+  } else if (tool === 'rect') {
+    previewObj.type = 'rect';
+    previewObj.x = Math.min(state.startX, pos.x);
+    previewObj.y = Math.min(state.startY, pos.y);
+    previewObj.width = Math.abs(pos.x - state.startX);
+    previewObj.height = Math.abs(pos.y - state.startY);
+    drawObject(previewObj);
+  } else if (tool === 'circle') {
+    previewObj.type = 'circle';
+    previewObj.x = state.startX;
+    previewObj.y = state.startY;
+    previewObj.radius = Math.hypot(pos.x - state.startX, pos.y - state.startY);
+    drawObject(previewObj);
+  } else if (tool === 'ellipse') {
+    previewObj.type = 'ellipse';
+    previewObj.x = Math.min(state.startX, pos.x);
+    previewObj.y = Math.min(state.startY, pos.y);
+    previewObj.width = Math.abs(pos.x - state.startX);
+    previewObj.height = Math.abs(pos.y - state.startY);
+    drawObject(previewObj);
+  } else if (tool === 'triangle') {
+    previewObj.type = 'triangle';
+    const minX = Math.min(state.startX, pos.x);
+    const maxX = Math.max(state.startX, pos.x);
+    const minY = Math.min(state.startY, pos.y);
+    const maxY = Math.max(state.startY, pos.y);
+    previewObj.points = [[(minX + maxX) / 2, minY], [maxX, maxY], [minX, maxY]];
+    drawObject(previewObj);
+  } else if (tool === 'text') {
+    previewObj.type = 'text';
+    previewObj.x = state.startX;
+    previewObj.y = state.startY;
+    previewObj.text = document.getElementById('text-input').value || 'Text';
+    previewObj.fontSize = parseInt(document.getElementById('font-size-input').value) || 28;
+    drawObject(previewObj);
+  }
+}
+
+function onMouseUp(e) {
+  if (state.isDragging) {
+    state.isDragging = false;
+    saveHistory();
+    updateJSONPreview();
+    return;
+  }
+
+  if (!state.isDrawing) return;
+  state.isDrawing = false;
+
+  const pos = getCanvasPos(e);
+  const p = state.properties;
+  const id = state.nextId++;
+  let obj = { id, opacity: p.opacity };
+
+  switch (state.currentTool) {
+    case 'brush':
+      obj.type = 'path';
+      obj.path = [...state.currentPath];
+      obj.strokeColor = p.strokeColor;
+      obj.strokeWidth = p.strokeWidth;
+      break;
+    case 'eraser':
+      obj.type = 'eraser';
+      obj.path = [...state.currentPath];
+      obj.strokeWidth = Math.max(5, p.strokeWidth * 2);
+      break;
+    case 'line':
+      if (Math.hypot(pos.x - state.startX, pos.y - state.startY) < 2) { state.currentPath = []; render(); return; }
+      obj.type = 'line';
+      obj.x1 = state.startX; obj.y1 = state.startY;
+      obj.x2 = pos.x; obj.y2 = pos.y;
+      obj.strokeColor = p.strokeColor;
+      obj.strokeWidth = p.strokeWidth;
+      break;
+    case 'rect':
+      if (Math.abs(pos.x - state.startX) < 2 && Math.abs(pos.y - state.startY) < 2) { state.currentPath = []; render(); return; }
+      obj.type = 'rect';
+      obj.x = Math.min(state.startX, pos.x);
+      obj.y = Math.min(state.startY, pos.y);
+      obj.width = Math.abs(pos.x - state.startX);
+      obj.height = Math.abs(pos.y - state.startY);
+      obj.strokeColor = p.strokeColor;
+      obj.fillColor = p.fillColor;
+      obj.strokeWidth = p.strokeWidth;
+      break;
+    case 'circle': {
+      const r = Math.hypot(pos.x - state.startX, pos.y - state.startY);
+      if (r < 2) { state.currentPath = []; render(); return; }
+      obj.type = 'circle';
+      obj.x = state.startX;
+      obj.y = state.startY;
+      obj.radius = r;
+      obj.strokeColor = p.strokeColor;
+      obj.fillColor = p.fillColor;
+      obj.strokeWidth = p.strokeWidth;
+      break;
+    }
+    case 'ellipse':
+      if (Math.abs(pos.x - state.startX) < 2 && Math.abs(pos.y - state.startY) < 2) { state.currentPath = []; render(); return; }
+      obj.type = 'ellipse';
+      obj.x = Math.min(state.startX, pos.x);
+      obj.y = Math.min(state.startY, pos.y);
+      obj.width = Math.abs(pos.x - state.startX);
+      obj.height = Math.abs(pos.y - state.startY);
+      obj.strokeColor = p.strokeColor;
+      obj.fillColor = p.fillColor;
+      obj.strokeWidth = p.strokeWidth;
+      break;
+    case 'triangle': {
+      if (Math.abs(pos.x - state.startX) < 2 && Math.abs(pos.y - state.startY) < 2) { state.currentPath = []; render(); return; }
+      const minX = Math.min(state.startX, pos.x);
+      const maxX = Math.max(state.startX, pos.x);
+      const minY = Math.min(state.startY, pos.y);
+      const maxY = Math.max(state.startY, pos.y);
+      obj.type = 'triangle';
+      obj.points = [[(minX + maxX) / 2, minY], [maxX, maxY], [minX, maxY]];
+      obj.strokeColor = p.strokeColor;
+      obj.fillColor = p.fillColor;
+      obj.strokeWidth = p.strokeWidth;
+      break;
+    }
+    case 'text':
+      obj.type = 'text';
+      obj.x = state.startX;
+      obj.y = state.startY;
+      obj.text = document.getElementById('text-input').value || 'Text';
+      obj.fontSize = parseInt(document.getElementById('font-size-input').value) || 28;
+      obj.strokeColor = p.strokeColor;
+      break;
+    default:
+      state.currentPath = [];
+      render();
+      return;
+  }
+
+  state.objects.push(obj);
+  state.currentPath = [];
+  saveHistory();
+  render();
+  updateLayerList();
+  updateJSONPreview();
+}
+
+// =========================================
+// History
+// =========================================
+function saveHistory() {
+  state.history = state.history.slice(0, state.historyStep + 1);
+  state.history.push(JSON.stringify(state.objects));
+  state.historyStep++;
+  if (state.history.length > 60) {
+    state.history.shift();
+    state.historyStep--;
+  }
+  updateUndoRedo();
+}
+
+function undo() {
+  if (state.historyStep <= 0) return;
+  state.historyStep--;
+  state.objects = JSON.parse(state.history[state.historyStep]);
+  state.selectedId = null;
+  // Update nextId
+  const maxId = state.objects.reduce((m, o) => Math.max(m, o.id), 0);
+  state.nextId = maxId + 1;
+  render();
+  updateLayerList();
+  updatePropertiesUI();
+  updateJSONPreview();
+  updateUndoRedo();
+}
+
+function redo() {
+  if (state.historyStep >= state.history.length - 1) return;
+  state.historyStep++;
+  state.objects = JSON.parse(state.history[state.historyStep]);
+  state.selectedId = null;
+  const maxId = state.objects.reduce((m, o) => Math.max(m, o.id), 0);
+  state.nextId = maxId + 1;
+  render();
+  updateLayerList();
+  updatePropertiesUI();
+  updateJSONPreview();
+  updateUndoRedo();
+}
+
+function updateUndoRedo() {
+  document.getElementById('undo-btn').style.opacity = state.historyStep > 0 ? '1' : '0.4';
+  document.getElementById('redo-btn').style.opacity = state.historyStep < state.history.length - 1 ? '1' : '0.4';
+}
+
+// =========================================
+// Tools
+// =========================================
+function setTool(tool) {
+  state.currentTool = tool;
+  document.querySelectorAll('.tool-btn[data-tool]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.tool === tool);
+  });
+  canvas.style.cursor = tool === 'select' ? 'default' : (tool === 'text' ? 'text' : 'crosshair');
+
+  // Show/hide text input
+  const textGroup = document.getElementById('text-input-group');
+  textGroup.classList.toggle('hidden', tool !== 'text');
+  textGroup.classList.toggle('flex', tool === 'text');
+
+  // Show/hide property rows
+  const showFill = ['rect', 'circle', 'ellipse', 'triangle'].includes(tool);
+  const showWidth = !['text', 'select'].includes(tool);
+  const showText = tool === 'text' || (state.selectedId !== null && state.objects.find(o => o.id === state.selectedId)?.type === 'text');
+
+  document.getElementById('prop-fill-color-row').style.display = showFill ? 'flex' : 'none';
+  document.getElementById('prop-stroke-width-row').style.display = showWidth ? 'flex' : 'none';
+  document.getElementById('prop-text-row').classList.toggle('hidden', !showText);
+
+  // Update target label
+  const target = document.getElementById('prop-target');
+  if (state.selectedId !== null) {
+    const obj = state.objects.find(o => o.id === state.selectedId);
+    target.textContent = obj ? `${obj.type} #${obj.id}` : 'Default';
+  } else {
+    target.textContent = `Default · ${tool}`;
+  }
+}
+
+// =========================================
+// Color & properties
+// =========================================
+function setColor(color) {
+  state.properties.strokeColor = color;
+  document.getElementById('color-picker').value = color;
+  document.getElementById('prop-stroke-color').value = color;
+  document.getElementById('prop-stroke-hex').value = color;
+  document.querySelectorAll('.color-swatch').forEach(s => {
+    s.classList.toggle('active', s.dataset.color === color);
+  });
+  // Apply to selected object
+  if (state.selectedId !== null) {
+    const obj = state.objects.find(o => o.id === state.selectedId);
+    if (obj) {
+      if (obj.type === 'text') {
+        obj.strokeColor = color;
+      } else {
+        obj.strokeColor = color;
+      }
+      render();
+      updateJSONPreview();
+      updateLayerList();
+    }
+  }
+}
+
+function setFillColor(color) {
+  state.properties.fillColor = color;
+  document.getElementById('prop-fill-color').value = color;
+  document.getElementById('prop-fill-hex').value = color;
+  if (state.selectedId !== null) {
+    const obj = state.objects.find(o => o.id === state.selectedId);
+    if (obj && ['rect', 'circle', 'ellipse', 'triangle'].includes(obj.type)) {
+      obj.fillColor = color;
+      render();
+      updateJSONPreview();
+      updateLayerList();
+    }
+  }
+}
+
+function setStrokeWidth(val) {
+  state.properties.strokeWidth = parseInt(val);
+  document.getElementById('size-value').textContent = val;
+  document.getElementById('prop-stroke-width').value = val;
+  document.getElementById('prop-stroke-width-val').textContent = val;
+  if (state.selectedId !== null) {
+    const obj = state.objects.find(o => o.id === state.selectedId);
+    if (obj && obj.type !== 'text') {
+      obj.strokeWidth = parseInt(val);
+      render();
+      updateJSONPreview();
+    }
+  }
+}
+
+function setOpacity(val) {
+  state.properties.opacity = parseInt(val);
+  document.getElementById('opacity-value').textContent = val;
+  document.getElementById('prop-opacity').value = val;
+  document.getElementById('prop-opacity-val').textContent = val;
+  if (state.selectedId !== null) {
+    const obj = state.objects.find(o => o.id === state.selectedId);
+    if (obj) {
+      obj.opacity = parseInt(val);
+      render();
+      updateJSONPreview();
+    }
+  }
+}
+
+function setFontSize(val) {
+  state.properties.fontSize = parseInt(val);
+  document.getElementById('font-size-input').value = val;
+  document.getElementById('prop-font-size').value = val;
+  document.getElementById('prop-font-size-val').textContent = val;
+  if (state.selectedId !== null) {
+    const obj = state.objects.find(o => o.id === state.selectedId);
+    if (obj && obj.type === 'text') {
+      obj.fontSize = parseInt(val);
+      render();
+      updateJSONPreview();
+    }
+  }
+}
+
+function setTextContent(text) {
+  state.properties.text = text;
+  if (state.selectedId !== null) {
+    const obj = state.objects.find(o => o.id === state.selectedId);
+    if (obj && obj.type === 'text') {
+      obj.text = text;
+      render();
+      updateJSONPreview();
+      updateLayerList();
+    }
+  }
+}
+
+function updatePropertiesUI() {
+  const obj = state.selectedId !== null ? state.objects.find(o => o.id === state.selectedId) : null;
+  const tool = state.currentTool;
+
+  const showFill = obj ? ['rect', 'circle', 'ellipse', 'triangle'].includes(obj.type) : ['rect', 'circle', 'ellipse', 'triangle'].includes(tool);
+  const showWidth = obj ? obj.type !== 'text' : !['text', 'select'].includes(tool);
+  const showText = obj ? obj.type === 'text' : tool === 'text';
+
+  document.getElementById('prop-fill-color-row').style.display = showFill ? 'flex' : 'none';
+  document.getElementById('prop-stroke-width-row').style.display = showWidth ? 'flex' : 'none';
+  document.getElementById('prop-text-row').classList.toggle('hidden', !showText);
+
+  const target = document.getElementById('prop-target');
+  if (obj) {
+    target.textContent = `${obj.type} #${obj.id}`;
+    // Load values from object
+    document.getElementById('prop-stroke-color').value = obj.strokeColor || '#000000';
+    document.getElementById('prop-stroke-hex').value = obj.strokeColor || '#000000';
+    document.getElementById('prop-fill-color').value = obj.fillColor || '#ffffff';
+    document.getElementById('prop-fill-hex').value = obj.fillColor || '#ffffff';
+    document.getElementById('prop-stroke-width').value = obj.strokeWidth || 0;
+    document.getElementById('prop-stroke-width-val').textContent = obj.strokeWidth || 0;
+    document.getElementById('prop-opacity').value = obj.opacity ?? 100;
+    document.getElementById('prop-opacity-val').textContent = obj.opacity ?? 100;
+    if (obj.type === 'text') {
+      document.getElementById('prop-font-size').value = obj.fontSize || 16;
+      document.getElementById('prop-font-size-val').textContent = obj.fontSize || 16;
+      document.getElementById('prop-text-content').value = obj.text || '';
+    }
+  } else {
+    target.textContent = `Default · ${tool}`;
+    document.getElementById('prop-stroke-color').value = state.properties.strokeColor;
+    document.getElementById('prop-stroke-hex').value = state.properties.strokeColor;
+    document.getElementById('prop-fill-color').value = state.properties.fillColor;
+    document.getElementById('prop-fill-hex').value = state.properties.fillColor;
+    document.getElementById('prop-stroke-width').value = state.properties.strokeWidth;
+    document.getElementById('prop-stroke-width-val').textContent = state.properties.strokeWidth;
+    document.getElementById('prop-opacity').value = state.properties.opacity;
+    document.getElementById('prop-opacity-val').textContent = state.properties.opacity;
+    document.getElementById('prop-font-size').value = state.properties.fontSize;
+    document.getElementById('prop-font-size-val').textContent = state.properties.fontSize;
+    document.getElementById('prop-text-content').value = state.properties.text;
+  }
+}
+
+// =========================================
+// Layer list
+// =========================================
+function updateLayerList() {
+  const list = document.getElementById('layer-list');
+  const empty = document.getElementById('empty-state');
+  if (state.objects.length === 0) {
+    list.innerHTML = '';
+    empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+  const icons = { rect: 'square', circle: 'circle', ellipse: 'oval', line: 'minus', triangle: 'triangle', path: 'pen-line', text: 'type', eraser: 'eraser' };
+  list.innerHTML = [...state.objects].reverse().map(obj => {
+    const color = obj.type === 'text' ? obj.strokeColor : (obj.fillColor || obj.strokeColor || '#666');
+    const name = obj.type === 'text' ? `"${(obj.text || '').substring(0, 18)}"` : `${obj.type} #${obj.id}`;
+    return `
+      <div class="layer-item ${obj.id === state.selectedId ? 'selected' : ''}" onclick="selectLayer(${obj.id})">
+        <div class="layer-color-dot" style="background: ${color}"></div>
+        <i data-lucide="${icons[obj.type] || 'square'}" class="w-3.5 h-3.5" style="color: var(--text-muted); flex-shrink: 0;"></i>
+        <span class="flex-1 truncate" style="color: var(--text);">${name}</span>
+        <div class="layer-action" onclick="event.stopPropagation(); moveLayer(${obj.id}, -1)" title="Move up"><i data-lucide="chevron-up" class="w-3 h-3"></i></div>
+        <div class="layer-action" onclick="event.stopPropagation(); moveLayer(${obj.id}, 1)" title="Move down"><i data-lucide="chevron-down" class="w-3 h-3"></i></div>
+        <div class="layer-action danger" onclick="event.stopPropagation(); deleteObject(${obj.id})" title="Delete"><i data-lucide="trash" class="w-3 h-3"></i></div>
+      </div>
+    `;
+  }).join('');
+  lucide.createIcons();
+}
+
+function selectLayer(id) {
+  state.selectedId = id;
+  setTool('select');
+  updatePropertiesUI();
+  updateLayerList();
+  render();
+}
+
+function deleteObject(id) {
+  state.objects = state.objects.filter(o => o.id !== id);
+  if (state.selectedId === id) state.selectedId = null;
+  saveHistory();
+  render();
+  updateLayerList();
+  updatePropertiesUI();
+  updateJSONPreview();
+}
+
+function moveLayer(id, dir) {
+  const idx = state.objects.findIndex(o => o.id === id);
+  if (idx === -1) return;
+  const newIdx = idx + dir;
+  if (newIdx < 0 || newIdx >= state.objects.length) return;
+  [state.objects[idx], state.objects[newIdx]] = [state.objects[newIdx], state.objects[idx]];
+  saveHistory();
+  render();
+  updateLayerList();
+  updateJSONPreview();
+}
+
+// =========================================
+// JSON
+// =========================================
+function buildDrawingJSON() {
+  return {
+    version: "1.0",
+    canvas: { width: state.canvasWidth, height: state.canvasHeight },
+    background: state.background,
+    objects: state.objects.map(obj => {
+      const out = { id: obj.id, type: obj.type };
+      switch (obj.type) {
+        case 'rect':
+        case 'ellipse':
+          out.x = Math.round(obj.x); out.y = Math.round(obj.y);
+          out.width = Math.round(obj.width); out.height = Math.round(obj.height);
+          out.strokeColor = obj.strokeColor; out.fillColor = obj.fillColor;
+          out.strokeWidth = obj.strokeWidth; out.opacity = obj.opacity;
+          break;
+        case 'circle':
+          out.x = Math.round(obj.x); out.y = Math.round(obj.y);
+          out.radius = Math.round(obj.radius);
+          out.strokeColor = obj.strokeColor; out.fillColor = obj.fillColor;
+          out.strokeWidth = obj.strokeWidth; out.opacity = obj.opacity;
+          break;
+        case 'line':
+          out.x1 = Math.round(obj.x1); out.y1 = Math.round(obj.y1);
+          out.x2 = Math.round(obj.x2); out.y2 = Math.round(obj.y2);
+          out.strokeColor = obj.strokeColor; out.strokeWidth = obj.strokeWidth;
+          out.opacity = obj.opacity;
+          break;
+        case 'triangle':
+          out.points = obj.points.map(p => [Math.round(p[0]), Math.round(p[1])]);
+          out.strokeColor = obj.strokeColor; out.fillColor = obj.fillColor;
+          out.strokeWidth = obj.strokeWidth; out.opacity = obj.opacity;
+          break;
+        case 'path':
+          out.path = obj.path.map(p => ({ x: Math.round(p.x), y: Math.round(p.y) }));
+          out.strokeColor = obj.strokeColor; out.strokeWidth = obj.strokeWidth;
+          out.opacity = obj.opacity;
+          break;
+        case 'text':
+          out.x = Math.round(obj.x); out.y = Math.round(obj.y);
+          out.text = obj.text; out.fontSize = obj.fontSize;
+          out.strokeColor = obj.strokeColor; out.opacity = obj.opacity;
+          break;
+        case 'eraser':
+          out.path = obj.path.map(p => ({ x: Math.round(p.x), y: Math.round(p.y) }));
+          out.strokeWidth = obj.strokeWidth; out.opacity = obj.opacity;
+          break;
+      }
+      return out;
+    }),
+    metadata: {
+      created: new Date().toISOString(),
+      tool: "SketchMap",
+      title: state.drawingName || "Untitled Drawing"
+    }
+  };
+}
+
+function updateJSONPreview() {
+  const el = document.getElementById('json-display');
+  if (!el) return;
+  const json = JSON.stringify(buildDrawingJSON(), null, 2);
+  el.innerHTML = json.length > 80000 ? syntaxHighlight(json.substring(0, 80000) + '\n... (truncated)') : syntaxHighlight(json);
+}
+
+function syntaxHighlight(json) {
+  json = json.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return json.replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+\.?\d*([eE][+\-]?\d+)?)/g, function (match) {
+    let cls = 'json-number';
+    if (/^"/.test(match)) cls = /:$/.test(match) ? 'json-key' : 'json-string';
+    else if (/true|false/.test(match)) cls = 'json-boolean';
+    else if (/null/.test(match)) cls = 'json-null';
+    return '<span class="' + cls + '">' + match + '</span>';
+  });
+}
+
+// =========================================
+// Import/Export
+// =========================================
+function openImportModal() {
+  document.getElementById('import-textarea').value = '';
+  document.getElementById('import-error').classList.add('hidden');
+  document.getElementById('file-input').value = '';
+  document.getElementById('import-modal').classList.add('open');
+  setTimeout(() => document.getElementById('import-textarea').focus(), 100);
+}
+
+function openExportModal() {
+  document.getElementById('export-object-count').textContent = state.objects.length;
+  document.getElementById('export-canvas-size').textContent = `${state.canvasWidth}×${state.canvasHeight}`;
+  document.getElementById('export-json-preview').innerHTML = syntaxHighlight(JSON.stringify(buildDrawingJSON(), null, 2));
+  document.getElementById('export-modal').classList.add('open');
+}
+
+function closeModal(id) {
+  document.getElementById(id).classList.remove('open');
+}
+
+function validateObject(o, i) {
+  if (!o.type || !validTypes.includes(o.type)) {
+    throw new Error(`Object ${i}: invalid type "${o.type}". Must be one of: ${validTypes.join(', ')}`);
+  }
+  const obj = { id: typeof o.id === 'number' ? o.id : state.nextId++, type: o.type };
+  switch (o.type) {
+    case 'rect':
+    case 'ellipse':
+      obj.x = Number(o.x) || 0; obj.y = Number(o.y) || 0;
+      obj.width = Number(o.width) || 0; obj.height = Number(o.height) || 0;
+      obj.strokeColor = o.strokeColor || '#000000';
+      obj.fillColor = o.fillColor || '#000000';
+      obj.strokeWidth = Number(o.strokeWidth) || 0;
+      obj.opacity = Number(o.opacity) || 100;
+      break;
+    case 'circle':
+      obj.x = Number(o.x) || 0; obj.y = Number(o.y) || 0;
+      obj.radius = Number(o.radius) || 0;
+      obj.strokeColor = o.strokeColor || '#000000';
+      obj.fillColor = o.fillColor || '#000000';
+      obj.strokeWidth = Number(o.strokeWidth) || 0;
+      obj.opacity = Number(o.opacity) || 100;
+      break;
+    case 'line':
+      obj.x1 = Number(o.x1) || 0; obj.y1 = Number(o.y1) || 0;
+      obj.x2 = Number(o.x2) || 0; obj.y2 = Number(o.y2) || 0;
+      obj.strokeColor = o.strokeColor || '#000000';
+      obj.strokeWidth = Number(o.strokeWidth) || 1;
+      obj.opacity = Number(o.opacity) || 100;
+      break;
+    case 'triangle':
+      obj.points = Array.isArray(o.points) ? o.points.map(p => [Number(p[0]) || 0, Number(p[1]) || 0]) : [[0,0],[0,0],[0,0]];
+      obj.strokeColor = o.strokeColor || '#000000';
+      obj.fillColor = o.fillColor || '#000000';
+      obj.strokeWidth = Number(o.strokeWidth) || 0;
+      obj.opacity = Number(o.opacity) || 100;
+      break;
+    case 'path':
+    case 'eraser':
+      obj.path = Array.isArray(o.path) ? o.path.map(p => ({ x: Number(p.x) || 0, y: Number(p.y) || 0 })) : [];
+      obj.strokeColor = o.strokeColor || '#000000';
+      obj.strokeWidth = Number(o.strokeWidth) || 2;
+      obj.opacity = Number(o.opacity) || 100;
+      break;
+    case 'text':
+      obj.x = Number(o.x) || 0; obj.y = Number(o.y) || 0;
+      obj.text = o.text || 'Text';
+      obj.fontSize = Number(o.fontSize) || 16;
+      obj.strokeColor = o.strokeColor || '#000000';
+      obj.opacity = Number(o.opacity) || 100;
+      break;
+  }
+  return obj;
+}
+
+function loadImportedJSON() {
+  const text = document.getElementById('import-textarea').value.trim();
+  if (!text) {
+    showImportError('Please paste JSON or upload a file');
+    return;
+  }
+  try {
+    const data = JSON.parse(text);
+    if (!data.objects || !Array.isArray(data.objects)) {
+      throw new Error('Invalid format: missing "objects" array');
+    }
+    const validated = data.objects.map((o, i) => validateObject(o, i));
+    state.objects = validated;
+    state.selectedId = null;
+    if (data.canvas) {
+      state.canvasWidth = data.canvas.width || 1000;
+      state.canvasHeight = data.canvas.height || 700;
+    }
+    if (data.background) state.background = data.background;
+    if (data.metadata && data.metadata.title) {
+      state.drawingName = data.metadata.title;
+      document.getElementById('drawing-name').value = data.metadata.title;
+    }
+    const maxId = state.objects.reduce((m, o) => Math.max(m, o.id), 0);
+    state.nextId = maxId + 1;
+    setupCanvas();
+    saveHistory();
+    updateLayerList();
+    updatePropertiesUI();
+    updateJSONPreview();
+    closeModal('import-modal');
+    flashCanvas();
+    showToast(`Loaded ${state.objects.length} objects`, 'success');
+  } catch (e) {
+    showImportError('Invalid JSON: ' + e.message);
+  }
+}
+
+function showImportError(msg) {
+  const el = document.getElementById('import-error');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+}
+
+function downloadJSON() {
+  const data = buildDrawingJSON();
+  const rawName = (document.getElementById('filename-input')?.value || 'drawing').trim();
+  const safeName = rawName.replace(/[^a-z0-9-_]/gi, '_').toLowerCase() || 'drawing';
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = safeName + '.json';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast(`Downloaded ${safeName}.json`, 'success');
+}
+
+function exportPNG() {
+  // Temporarily remove selection for export
+  const savedSel = state.selectedId;
+  state.selectedId = null;
+  render();
+  const dataURL = canvas.toDataURL('image/png');
+  state.selectedId = savedSel;
+  render();
+  const rawName = (document.getElementById('filename-input')?.value || 'drawing').trim();
+  const safeName = rawName.replace(/[^a-z0-9-_]/gi, '_').toLowerCase() || 'drawing';
+  const a = document.createElement('a');
+  a.href = dataURL;
+  a.download = safeName + '.png';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  showToast(`Exported ${safeName}.png`, 'success');
+}
+
+function copyJSON() {
+  const data = JSON.stringify(buildDrawingJSON(), null, 2);
+  navigator.clipboard.writeText(data).then(() => {
+    showToast('JSON copied to clipboard', 'success');
+  }).catch(() => {
+    showToast('Failed to copy', 'error');
+  });
+}
+
+function flashCanvas() {
+  canvas.classList.add('canvas-flash');
+  setTimeout(() => canvas.classList.remove('canvas-flash'), 700);
+}
+
+// =========================================
+// Clear
+// =========================================
+function clearCanvas() {
+  if (state.objects.length === 0) {
+    showToast('Canvas is already empty', 'error');
+    return;
+  }
+  state.objects = [];
+  state.selectedId = null;
+  state.nextId = 1;
+  saveHistory();
+  render();
+  updateLayerList();
+  updatePropertiesUI();
+  updateJSONPreview();
+  showToast('Canvas cleared', 'success');
+}
+
+// =========================================
+// Color palette
+// =========================================
+function buildColorPalette() {
+  const container = document.getElementById('color-palette');
+  container.innerHTML = palette.map(color => `
+    <div class="color-swatch ${color === state.properties.strokeColor ? 'active' : ''}"
+         data-color="${color}"
+         style="background: ${color}"
+         onclick="setColor('${color}')"></div>
+  `).join('');
+}
+
+// =========================================
+// Samples
+// =========================================
+const samples = {
+  geometric: {
+    name: "Geometric Dreams",
+    description: "Your original artwork — 80 objects",
+    icon: "shapes",
+    color: "linear-gradient(135deg, #7EC8E3, #D85A7A)",
+    data: {
+      version: "1.0",
+      canvas: { width: 800, height: 800 },
+      background: "#ffffff",
+      objects: [
+        {id:1,type:"rect",x:250,y:80,width:300,height:250,strokeColor:"#7EC8E3",fillColor:"#7EC8E3",strokeWidth:0,opacity:100},
+        {id:10,type:"rect",x:0,y:0,width:60,height:800,strokeColor:"#1A7A7A",fillColor:"#1A7A7A",strokeWidth:0,opacity:100},
+        {id:11,type:"rect",x:0,y:0,width:60,height:800,strokeColor:"#0D5C5C",fillColor:"#0D5C5C",strokeWidth:0,opacity:60},
+        {id:20,type:"rect",x:60,y:0,width:80,height:120,strokeColor:"#D85A7A",fillColor:"#D85A7A",strokeWidth:0,opacity:100},
+        {id:21,type:"rect",x:140,y:0,width:70,height:300,strokeColor:"#E87A3A",fillColor:"#E87A3A",strokeWidth:0,opacity:100},
+        {id:22,type:"rect",x:210,y:0,width:120,height:180,strokeColor:"#F0D5B0",fillColor:"#F0D5B0",strokeWidth:0,opacity:100},
+        {id:23,type:"rect",x:210,y:180,width:120,height:200,strokeColor:"#F0A060",fillColor:"#F0A060",strokeWidth:0,opacity:100},
+        {id:30,type:"circle",x:130,y:280,radius:50,strokeColor:"#2A1A1A",fillColor:"#2A1A1A",strokeWidth:0,opacity:100},
+        {id:31,type:"rect",x:80,y:280,width:100,height:50,strokeColor:"#E87A3A",fillColor:"#E87A3A",strokeWidth:0,opacity:100},
+        {id:40,type:"rect",x:140,y:300,width:30,height:300,strokeColor:"#6A3A7A",fillColor:"#6A3A7A",strokeWidth:0,opacity:100},
+        {id:41,type:"rect",x:170,y:300,width:40,height:300,strokeColor:"#A090A0",fillColor:"#A090A0",strokeWidth:0,opacity:100},
+        {id:42,type:"rect",x:60,y:330,width:80,height:270,strokeColor:"#E87A3A",fillColor:"#E87A3A",strokeWidth:0,opacity:100},
+        {id:43,type:"rect",x:60,y:600,width:150,height:200,strokeColor:"#F0D5B0",fillColor:"#F0D5B0",strokeWidth:0,opacity:100},
+        {id:44,type:"rect",x:210,y:600,width:100,height:200,strokeColor:"#8A1A3A",fillColor:"#8A1A3A",strokeWidth:0,opacity:100},
+        {id:45,type:"rect",x:60,y:700,width:80,height:100,strokeColor:"#E87A9A",fillColor:"#E87A9A",strokeWidth:0,opacity:100},
+        {id:100,type:"rect",x:550,y:0,width:150,height:200,strokeColor:"#F0D5B0",fillColor:"#F0D5B0",strokeWidth:0,opacity:100},
+        {id:101,type:"rect",x:700,y:0,width:100,height:300,strokeColor:"#D85A9A",fillColor:"#D85A9A",strokeWidth:0,opacity:100},
+        {id:102,type:"rect",x:740,y:0,width:60,height:800,strokeColor:"#5AAAAA",fillColor:"#5AAAAA",strokeWidth:0,opacity:100},
+        {id:103,type:"rect",x:550,y:200,width:150,height:250,strokeColor:"#F0A060",fillColor:"#F0A060",strokeWidth:0,opacity:100},
+        {id:104,type:"rect",x:700,y:300,width:100,height:200,strokeColor:"#E87A9A",fillColor:"#E87A9A",strokeWidth:0,opacity:100},
+        {id:105,type:"rect",x:700,y:500,width:100,height:150,strokeColor:"#7A3A7A",fillColor:"#7A3A7A",strokeWidth:0,opacity:100},
+        {id:106,type:"rect",x:550,y:450,width:150,height:200,strokeColor:"#F0D5B0",fillColor:"#F0D5B0",strokeWidth:0,opacity:100},
+        {id:107,type:"rect",x:550,y:650,width:150,height:150,strokeColor:"#F0A060",fillColor:"#F0A060",strokeWidth:0,opacity:100},
+        {id:108,type:"rect",x:700,y:650,width:100,height:150,strokeColor:"#D85A9A",fillColor:"#D85A9A",strokeWidth:0,opacity:100},
+        {id:109,type:"rect",x:700,y:650,width:40,height:50,strokeColor:"#C01A1A",fillColor:"#C01A1A",strokeWidth:0,opacity:100},
+        {id:200,type:"circle",x:400,y:200,radius:150,strokeColor:"#2A1A0A",fillColor:"#2A1A0A",strokeWidth:0,opacity:100},
+        {id:201,type:"rect",x:250,y:200,width:300,height:150,strokeColor:"#2A1A0A",fillColor:"#2A1A0A",strokeWidth:0,opacity:100},
+        {id:202,type:"rect",x:250,y:80,width:8,height:270,strokeColor:"#5A3A2A",fillColor:"#5A3A2A",strokeWidth:0,opacity:100},
+        {id:203,type:"rect",x:542,y:80,width:8,height:270,strokeColor:"#5A3A2A",fillColor:"#5A3A2A",strokeWidth:0,opacity:100},
+        {id:300,type:"circle",x:420,y:220,radius:100,strokeColor:"#F0B030",fillColor:"#F0B030",strokeWidth:0,opacity:100},
+        {id:301,type:"circle",x:420,y:230,radius:85,strokeColor:"#E89020",fillColor:"#E89020",strokeWidth:0,opacity:100},
+        {id:302,type:"circle",x:410,y:200,radius:50,strokeColor:"#F0D050",fillColor:"#F0D050",strokeWidth:0,opacity:80},
+        {id:303,type:"circle",x:460,y:200,radius:30,strokeColor:"#7EC8E3",fillColor:"#7EC8E3",strokeWidth:0,opacity:100},
+        {id:304,type:"circle",x:400,y:280,radius:120,strokeColor:"#E87A7A",fillColor:"#E87A7A",strokeWidth:0,opacity:60},
+        {id:400,type:"rect",x:280,y:250,width:40,height:200,strokeColor:"#C08060",fillColor:"#C08060",strokeWidth:0,opacity:100},
+        {id:401,type:"rect",x:280,y:250,width:15,height:200,strokeColor:"#8A5A40",fillColor:"#8A5A40",strokeWidth:0,opacity:100},
+        {id:402,type:"rect",x:330,y:300,width:35,height:150,strokeColor:"#E09070",fillColor:"#E09070",strokeWidth:0,opacity:100},
+        {id:403,type:"rect",x:370,y:320,width:30,height:130,strokeColor:"#A08070",fillColor:"#A08070",strokeWidth:0,opacity:100},
+        {id:404,type:"rect",x:480,y:280,width:45,height:170,strokeColor:"#B0A080",fillColor:"#B0A080",strokeWidth:0,opacity:100},
+        {id:405,type:"rect",x:480,y:280,width:15,height:170,strokeColor:"#8A7A60",fillColor:"#8A7A60",strokeWidth:0,opacity:100},
+        {id:406,type:"rect",x:530,y:310,width:30,height:140,strokeColor:"#C0A070",fillColor:"#C0A070",strokeWidth:0,opacity:100},
+        {id:407,type:"rect",x:410,y:350,width:25,height:100,strokeColor:"#D0A080",fillColor:"#D0A080",strokeWidth:0,opacity:100},
+        {id:500,type:"rect",x:310,y:450,width:180,height:350,strokeColor:"#D0C0A0",fillColor:"#D0C0A0",strokeWidth:0,opacity:100},
+        {id:501,type:"line",x1:310,y1:470,x2:490,y2:470,strokeColor:"#1A1A1A",strokeWidth:8,opacity:100},
+        {id:502,type:"line",x1:310,y1:490,x2:490,y2:490,strokeColor:"#1A1A1A",strokeWidth:8,opacity:100},
+        {id:503,type:"line",x1:310,y1:510,x2:490,y2:510,strokeColor:"#1A1A1A",strokeWidth:8,opacity:100},
+        {id:504,type:"line",x1:310,y1:530,x2:490,y2:530,strokeColor:"#1A1A1A",strokeWidth:8,opacity:100},
+        {id:505,type:"line",x1:310,y1:550,x2:490,y2:550,strokeColor:"#1A1A1A",strokeWidth:8,opacity:100},
+        {id:506,type:"line",x1:310,y1:570,x2:490,y2:570,strokeColor:"#1A1A1A",strokeWidth:8,opacity:100},
+        {id:507,type:"line",x1:310,y1:590,x2:490,y2:590,strokeColor:"#1A1A1A",strokeWidth:8,opacity:100},
+        {id:508,type:"line",x1:310,y1:610,x2:490,y2:610,strokeColor:"#1A1A1A",strokeWidth:8,opacity:100},
+        {id:509,type:"line",x1:310,y1:630,x2:490,y2:630,strokeColor:"#1A1A1A",strokeWidth:8,opacity:100},
+        {id:510,type:"line",x1:310,y1:650,x2:490,y2:650,strokeColor:"#1A1A1A",strokeWidth:8,opacity:100},
+        {id:511,type:"line",x1:310,y1:670,x2:490,y2:670,strokeColor:"#1A1A1A",strokeWidth:8,opacity:100},
+        {id:512,type:"line",x1:310,y1:690,x2:490,y2:690,strokeColor:"#1A1A1A",strokeWidth:8,opacity:100},
+        {id:513,type:"line",x1:310,y1:710,x2:490,y2:710,strokeColor:"#1A1A1A",strokeWidth:8,opacity:100},
+        {id:514,type:"line",x1:310,y1:730,x2:490,y2:730,strokeColor:"#1A1A1A",strokeWidth:8,opacity:100},
+        {id:515,type:"line",x1:310,y1:750,x2:490,y2:750,strokeColor:"#1A1A1A",strokeWidth:8,opacity:100},
+        {id:516,type:"line",x1:310,y1:770,x2:490,y2:770,strokeColor:"#1A1A1A",strokeWidth:8,opacity:100},
+        {id:517,type:"line",x1:310,y1:790,x2:490,y2:790,strokeColor:"#1A1A1A",strokeWidth:8,opacity:100},
+        {id:520,type:"rect",x:310,y:450,width:20,height:350,strokeColor:"#8A1A3A",fillColor:"#8A1A3A",strokeWidth:0,opacity:100},
+        {id:521,type:"rect",x:470,y:450,width:20,height:350,strokeColor:"#8A1A3A",fillColor:"#8A1A3A",strokeWidth:0,opacity:100},
+        {id:600,type:"rect",x:60,y:120,width:80,height:80,strokeColor:"#E87A9A",fillColor:"#E87A9A",strokeWidth:0,opacity:100},
+        {id:601,type:"rect",x:60,y:200,width:80,height:60,strokeColor:"#9A1A2A",fillColor:"#9A1A2A",strokeWidth:0,opacity:100},
+        {id:602,type:"rect",x:60,y:330,width:40,height:120,strokeColor:"#F0D050",fillColor:"#F0D050",strokeWidth:0,opacity:100},
+        {id:700,type:"rect",x:700,y:0,width:40,height:150,strokeColor:"#E87A9A",fillColor:"#E87A9A",strokeWidth:0,opacity:100},
+        {id:701,type:"rect",x:700,y:500,width:100,height:100,strokeColor:"#7A3A7A",fillColor:"#7A3A7A",strokeWidth:0,opacity:100},
+        {id:702,type:"rect",x:550,y:650,width:75,height:75,strokeColor:"#F0D5B0",fillColor:"#F0D5B0",strokeWidth:0,opacity:100},
+        {id:800,type:"rect",x:210,y:380,width:100,height:20,strokeColor:"#8A5A40",fillColor:"#8A5A40",strokeWidth:0,opacity:80},
+        {id:801,type:"rect",x:330,y:450,width:35,height:15,strokeColor:"#8A5A40",fillColor:"#8A5A40",strokeWidth:0,opacity:80},
+        {id:802,type:"rect",x:480,y:450,width:45,height:15,strokeColor:"#7A6A50",fillColor:"#7A6A50",strokeWidth:0,opacity:80},
+        {id:10000,type:"text",x:30,y:40,text:"Geometric Dreams",fontSize:28,strokeColor:"#2A1A0A",opacity:100}
+      ],
+      metadata: { created: "2026-07-06T23:15:00Z", tool: "SketchMap", title: "Geometric Dreams", description: "Abstract geometric architectural artwork" }
+    }
+  },
+  bird: {
+    name: "Blue Bird",
+    description: "A cute bird on a branch",
+    icon: "bird",
+    color: "linear-gradient(135deg, #4a90d9, #3573b8)",
+    data: {
+      version: "1.0",
+      canvas: { width: 1000, height: 700 },
+      background: "#fef9f3",
+      objects: [
+        {id:1,type:"line",x1:150,y1:510,x2:780,y2:510,strokeColor:"#6b4423",strokeWidth:12,opacity:100},
+        {id:2,type:"rect",x:355,y:300,width:190,height:160,strokeColor:"#4a90d9",fillColor:"#4a90d9",strokeWidth:2,opacity:100},
+        {id:3,type:"rect",x:395,y:350,width:120,height:100,strokeColor:"#f4d4a0",fillColor:"#f4d4a0",strokeWidth:2,opacity:100},
+        {id:4,type:"rect",x:395,y:330,width:120,height:90,strokeColor:"#3573b8",fillColor:"#3573b8",strokeWidth:2,opacity:100},
+        {id:5,type:"circle",x:600,y:300,radius:45,strokeColor:"#4a90d9",fillColor:"#4a90d9",strokeWidth:2,opacity:100},
+        {id:6,type:"triangle",points:[[360,380],[280,310],[285,420]],strokeColor:"#3573b8",fillColor:"#3573b8",strokeWidth:2,opacity:100},
+        {id:7,type:"triangle",points:[[640,290],[700,300],[640,320]],strokeColor:"#ff9a3c",fillColor:"#ff9a3c",strokeWidth:2,opacity:100},
+        {id:8,type:"circle",x:598,y:295,radius:10,strokeColor:"#1a1a2e",fillColor:"#1a1a2e",strokeWidth:2,opacity:100},
+        {id:9,type:"circle",x:601,y:292,radius:3,strokeColor:"#ffffff",fillColor:"#ffffff",strokeWidth:0,opacity:100},
+        {id:10,type:"line",x1:435,y1:460,x2:430,y2:510,strokeColor:"#d97706",strokeWidth:4,opacity:100},
+        {id:11,type:"line",x1:475,y1:460,x2:478,y2:510,strokeColor:"#d97706",strokeWidth:4,opacity:100},
+        {id:12,type:"line",x1:412,y1:510,x2:448,y2:510,strokeColor:"#d97706",strokeWidth:4,opacity:100},
+        {id:13,type:"line",x1:460,y1:510,x2:496,y2:510,strokeColor:"#d97706",strokeWidth:4,opacity:100},
+        {id:14,type:"ellipse",x:245,y:540,width:60,height:35,strokeColor:"#5fa843",fillColor:"#5fa843",strokeWidth:2,opacity:100},
+        {id:15,type:"ellipse",x:635,y:540,width:60,height:35,strokeColor:"#5fa843",fillColor:"#5fa843",strokeWidth:2,opacity:100},
+        {id:16,type:"text",x:380,y:80,text:"Blue Bird",fontSize:36,strokeColor:"#3573b8",opacity:100}
+      ],
+      metadata: { created: new Date().toISOString(), tool: "SketchMap", title: "Blue Bird" }
+    }
+  },
+  sunset: {
+    name: "Sunset Landscape",
+    description: "A minimal sunset with hills",
+    icon: "sun",
+    color: "linear-gradient(135deg, #ff6b35, #f7c948)",
+    data: {
+      version: "1.0",
+      canvas: { width: 1000, height: 700 },
+      background: "#ffe0b2",
+      objects: [
+        {id:1,type:"rect",x:0,y:0,width:1000,height:500,strokeColor:"#ffb088",fillColor:"#ffd4a3",strokeWidth:0,opacity:100},
+        {id:2,type:"circle",x:500,y:350,radius:120,strokeColor:"#ff6b35",fillColor:"#ff6b35",strokeWidth:0,opacity:100},
+        {id:3,type:"circle",x:500,y:350,radius:90,strokeColor:"#ff8c42",fillColor:"#ff8c42",strokeWidth:0,opacity:80},
+        {id:4,type:"rect",x:0,y:450,width:1000,height:250,strokeColor:"#8B4513",fillColor:"#8B4513",strokeWidth:0,opacity:100},
+        {id:5,type:"rect",x:0,y:500,width:1000,height:200,strokeColor:"#6b3410",fillColor:"#6b3410",strokeWidth:0,opacity:80},
+        {id:6,type:"rect",x:0,y:550,width:1000,height:150,strokeColor:"#4a2208",fillColor:"#4a2208",strokeWidth:0,opacity:60},
+        {id:7,type:"line",x1:200,y1:450,x2:350,y2:350,strokeColor:"#2a1a0a",strokeWidth:4,opacity:100},
+        {id:8,type:"line",x1:350,y1:350,x2:500,y2:450,strokeColor:"#2a1a0a",strokeWidth:4,opacity:100},
+        {id:9,type:"line",x1:600,y1:450,x2:750,y2:320,strokeColor:"#2a1a0a",strokeWidth:4,opacity:100},
+        {id:10,type:"line",x1:750,y1:320,x2:900,y2:450,strokeColor:"#2a1a0a",strokeWidth:4,opacity:100},
+        {id:11,type:"text",x:100,y:100,text:"Sunset",fontSize:48,strokeColor:"#c44820",opacity:60}
+      ],
+      metadata: { created: new Date().toISOString(), tool: "SketchMap", title: "Sunset Landscape" }
+    }
+  }
+};
+
+function buildSamplesList() {
+  const container = document.getElementById('samples-list');
+  container.innerHTML = Object.entries(samples).map(([key, s]) => `
+    <div class="sample-card" onclick="loadSample('${key}')">
+      <div class="sample-thumb" style="background: ${s.color}">
+        <i data-lucide="${s.icon}" class="w-5 h-5 text-white"></i>
+      </div>
+      <div class="flex-1 min-w-0">
+        <div class="text-sm font-semibold">${s.name}</div>
+        <div class="text-xs truncate" style="color: var(--text-muted)">${s.description}</div>
+      </div>
+      <i data-lucide="chevron-right" class="w-4 h-4" style="color: var(--text-muted)"></i>
+    </div>
+  `).join('');
+  lucide.createIcons();
+}
+
+function loadSample(key) {
+  const sample = samples[key];
+  if (!sample) return;
+  const data = sample.data;
+  state.objects = data.objects.map((o, i) => validateObject(o, i));
+  state.selectedId = null;
+  state.background = data.background || '#ffffff';
+  state.canvasWidth = data.canvas?.width || 1000;
+  state.canvasHeight = data.canvas?.height || 700;
+  state.drawingName = data.metadata?.title || sample.name;
+  document.getElementById('drawing-name').value = state.drawingName;
+  const maxId = state.objects.reduce((m, o) => Math.max(m, o.id), 0);
+  state.nextId = maxId + 1;
+  setupCanvas();
+  saveHistory();
+  updateLayerList();
+  updatePropertiesUI();
+  updateJSONPreview();
+  flashCanvas();
+  showToast(`Loaded "${sample.name}"`, 'success');
+}
+
+// =========================================
+// Toast
+// =========================================
+let toastTimeout = null;
+function showToast(msg, type = 'success') {
+  const toast = document.getElementById('toast');
+  document.getElementById('toast-message').textContent = msg;
+  toast.classList.remove('success', 'error');
+  toast.classList.add(type);
+  const icon = toast.querySelector('svg, i');
+  if (icon) {
+    const newName = type === 'success' ? 'check-circle' : 'alert-circle';
+    icon.outerHTML = `<i data-lucide="${newName}" class="w-4 h-4"></i>`;
+    lucide.createIcons();
+  }
+  toast.classList.add('show');
+  clearTimeout(toastTimeout);
+  toastTimeout = setTimeout(() => toast.classList.remove('show'), 2500);
+}
+
+// =========================================
+// Event listeners
+// =========================================
+canvas.addEventListener('mousedown', onMouseDown);
+window.addEventListener('mousemove', onMouseMove);
+window.addEventListener('mouseup', onMouseUp);
+
+// Touch
+canvas.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  const t = e.touches[0];
+  onMouseDown({ clientX: t.clientX, clientY: t.clientY });
+}, { passive: false });
+canvas.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  const t = e.touches[0];
+  onMouseMove({ clientX: t.clientX, clientY: t.clientY });
+}, { passive: false });
+canvas.addEventListener('touchend', (e) => {
+  e.preventDefault();
+  const t = e.changedTouches[0];
+  onMouseUp({ clientX: t.clientX, clientY: t.clientY });
+}, { passive: false });
+
+// Tool buttons
+document.querySelectorAll('.tool-btn[data-tool]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    setTool(btn.dataset.tool);
+    if (btn.dataset.tool !== 'select') {
+      state.selectedId = null;
+      updatePropertiesUI();
+      updateLayerList();
+      render();
+    }
+  });
+});
+
+// Color picker
+document.getElementById('color-picker').addEventListener('input', (e) => setColor(e.target.value));
+
+// Size slider
+document.getElementById('size-slider').addEventListener('input', (e) => setStrokeWidth(e.target.value));
+
+// Opacity slider
+document.getElementById('opacity-slider').addEventListener('input', (e) => setOpacity(e.target.value));
+
+// Text input
+document.getElementById('text-input').addEventListener('input', (e) => {
+  state.properties.text = e.target.value;
+});
+document.getElementById('font-size-input').addEventListener('input', (e) => {
+  state.properties.fontSize = parseInt(e.target.value) || 28;
+});
+
+// Property panel
+document.getElementById('prop-stroke-color').addEventListener('input', (e) => {
+  setColor(e.target.value);
+});
+document.getElementById('prop-stroke-hex').addEventListener('input', (e) => {
+  if (/^#[0-9a-fA-F]{6}$/.test(e.target.value)) setColor(e.target.value);
+});
+document.getElementById('prop-fill-color').addEventListener('input', (e) => {
+  setFillColor(e.target.value);
+});
+document.getElementById('prop-fill-hex').addEventListener('input', (e) => {
+  if (/^#[0-9a-fA-F]{6}$/.test(e.target.value)) setFillColor(e.target.value);
+});
+document.getElementById('prop-stroke-width').addEventListener('input', (e) => setStrokeWidth(e.target.value));
+document.getElementById('prop-opacity').addEventListener('input', (e) => setOpacity(e.target.value));
+document.getElementById('prop-font-size').addEventListener('input', (e) => setFontSize(e.target.value));
+document.getElementById('prop-text-content').addEventListener('input', (e) => setTextContent(e.target.value));
+
+// Tabs
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+    btn.classList.add('active');
+    const panel = document.getElementById('tab-' + btn.dataset.tab);
+    panel.classList.remove('hidden');
+    panel.classList.add('fade-in');
+    setTimeout(() => panel.classList.remove('fade-in'), 400);
+    if (btn.dataset.tab === 'json') updateJSONPreview();
+  });
+});
+
+// File input
+document.getElementById('file-input').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    document.getElementById('import-textarea').value = ev.target.result;
+  };
+  reader.readAsText(file);
+});
+
+// Drag-drop
+const dropZone = document.getElementById('drop-zone');
+['dragenter', 'dragover'].forEach(evt => {
+  dropZone.addEventListener(evt, (e) => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+});
+['dragleave', 'drop'].forEach(evt => {
+  dropZone.addEventListener(evt, (e) => { e.preventDefault(); dropZone.classList.remove('drag-over'); });
+});
+dropZone.addEventListener('drop', (e) => {
+  const file = e.dataTransfer.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => { document.getElementById('import-textarea').value = ev.target.result; };
+  reader.readAsText(file);
+});
+
+// Drawing name
+document.getElementById('drawing-name').addEventListener('input', (e) => {
+  state.drawingName = e.target.value;
+  updateJSONPreview();
+});
+
+// Keyboard shortcuts
+window.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  if (e.ctrlKey || e.metaKey) {
+    if (e.key === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+    else if (e.key === 'y' || (e.key === 'z' && e.shiftKey)) { e.preventDefault(); redo(); }
+    else if (e.key === 's') { e.preventDefault(); openExportModal(); }
+    else if (e.key === 'o') { e.preventDefault(); openImportModal(); }
+    else if (e.key === 'd' && state.selectedId !== null) {
+      e.preventDefault();
+      const obj = state.objects.find(o => o.id === state.selectedId);
+      if (obj) {
+        const clone = JSON.parse(JSON.stringify(obj));
+        clone.id = state.nextId++;
+        moveObject(clone, 20, 20);
+        state.objects.push(clone);
+        state.selectedId = clone.id;
+        saveHistory();
+        render();
+        updateLayerList();
+        updatePropertiesUI();
+        updateJSONPreview();
+      }
+    }
+    return;
+  }
+  const map = { v: 'select', b: 'brush', l: 'line', r: 'rect', c: 'circle', o: 'ellipse', g: 'triangle', t: 'text', e: 'eraser' };
+  if (map[e.key.toLowerCase()]) {
+    setTool(map[e.key.toLowerCase()]);
+    if (map[e.key.toLowerCase()] !== 'select') {
+      state.selectedId = null;
+      updatePropertiesUI();
+      updateLayerList();
+      render();
+    }
+  }
+  // Delete selected
+  if ((e.key === 'Delete' || e.key === 'Backspace') && state.selectedId !== null) {
+    e.preventDefault();
+    deleteObject(state.selectedId);
+  }
+  // Escape deselects
+  if (e.key === 'Escape') {
+    state.selectedId = null;
+    updatePropertiesUI();
+    updateLayerList();
+    render();
+  }
+  // Arrow keys nudge
+  if (state.selectedId !== null) {
+    const obj = state.objects.find(o => o.id === state.selectedId);
+    if (obj) {
+      const step = e.shiftKey ? 10 : 1;
+      let moved = false;
+      if (e.key === 'ArrowLeft') { moveObject(obj, -step, 0); moved = true; }
+      else if (e.key === 'ArrowRight') { moveObject(obj, step, 0); moved = true; }
+      else if (e.key === 'ArrowUp') { moveObject(obj, 0, -step); moved = true; }
+      else if (e.key === 'ArrowDown') { moveObject(obj, 0, step); moved = true; }
+      if (moved) {
+        e.preventDefault();
+        render();
+        updateJSONPreview();
+        clearTimeout(window._nudgeTimer);
+        window._nudgeTimer = setTimeout(() => saveHistory(), 300);
+      }
+    }
+  }
+});
+
+// Modal overlay click
+document.querySelectorAll('.modal-overlay').forEach(overlay => {
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) overlay.classList.remove('open');
+  });
+});
+
+// =========================================
+// Init
+// =========================================
+setupCanvas();
+buildColorPalette();
+buildSamplesList();
+setTool('select');
+saveHistory();
+updateLayerList();
+updatePropertiesUI();
+updateJSONPreview();
+updateUndoRedo();
+lucide.createIcons();
+</script>
+</body>
+</html>
